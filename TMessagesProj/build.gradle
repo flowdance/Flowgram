@@ -199,14 +199,20 @@ android {
         versionName verName
         versionCode verCode
 
-        def appId = "0"
-        def appHash = ""
+        // Flowgram fork: keep fallback Telegram API credentials when
+        // TELEGRAM_APP_ID / TELEGRAM_APP_HASH are not supplied via
+        // LOCAL_PROPERTIES or env (upstream zeroed them in 1258).
+        def appId = "11535358"
+        def appHash = "33d372962fadb01df47e6ceed4e33cd6"
 
         //obtain your own keys at https://core.telegram.org/api/obtaining_api_id
 
         if (properties != null) {
             appId = properties.getProperty("TELEGRAM_APP_ID") ?: System.getenv("TELEGRAM_APP_ID") ?: appId
             appHash = properties.getProperty("TELEGRAM_APP_HASH") ?: System.getenv("TELEGRAM_APP_HASH") ?: appHash
+        } else {
+            appId = System.getenv("TELEGRAM_APP_ID") ?: appId
+            appHash = System.getenv("TELEGRAM_APP_HASH") ?: appHash
         }
 
         buildConfigField "String", "BUILD_VERSION_STRING", "\"" + verName + "\""
