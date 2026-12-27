@@ -2,10 +2,10 @@
 
 Nagram is a third-party Telegram client based on [NekoX](https://web.archive.org/web/20240306062834/https://github.com/NekoX-Dev/NekoX) with some modifications.
 
-- Official Site: <https://nextalone.xyz>
-- Telegram Update Channel: <https://t.me/nagram_channel>
-- Releases: <https://github.com/flowdance/Flowgram/releases>
-- Issues here: <https://t.me/na_gram_reports/18>
+- Flowgram Releases: <https://github.com/flowdance/Flowgram/releases>
+- Upstream Official Site: <https://nagram.app>
+- Upstream Channel: <https://t.me/nagram_channel>
+- Upstream Issues: <https://github.com/NextAlone/Nagram/issues>
 
 ## Branding
 
@@ -139,17 +139,11 @@ Environment:
 
 - Linux distribution based on Debian or Arch Linux, or macOS
 
-- Native tools: `gcc` `go` `make` `cmake` `ninja` `yasm`
-  
-  ```shell
-  # for Debian based distribution
-  sudo apt install gcc golang make cmake ninja-build yasm
-  # for Arch Linux based distribution
-  sudo pacman -S base-devel go ninja cmake yasm
-  # for macOS
-  xcode-select --install # install developer tools (will open confirm dialog)
-  brew install go cmake ninja yasm # install other tools by homebrew
-  ```
+- Optional: `ccache` in `PATH` speeds up rebuilding the native code.
+
+  The third-party native libraries (FFmpeg, BoringSSL, libvpx, ...) are committed prebuilt under
+  **TMessagesProj/jni/prebuild/lib**; the `build_*.sh` scripts there, and the tools they need
+  (`go`, `yasm`, `make`, ...), are only for regenerating them.
 - Android SDK: `build-tools;33.0.0` `platforms;android-33` `ndk;27.2.12479018` `cmake;3.18.1` `cmake;3.22.1` (the default location is **$HOME/Android/SDK**, otherwise you need to specify **$ANDROID_HOME** for it)
 
   It is recommended to use [Android Studio](https://developer.android.com/studio) to install, but you can also use `sdkmanager` command on distributions based on Debian:
@@ -167,6 +161,9 @@ Build:
    git submodule update --init --recursive
    ```
 
+   The build applies **TMessagesProj/jni/patches** to `tgcalls` itself. When an update moves the `tgcalls`
+   submodule, add `--force` so the patched files are reset before the new commit is checked out.
+
 2. Disable signature check by removing the following lines in **TMessagesProj/jni/jni.c**:
    ```c
     if (verifySign(env) != JNI_OK) {
@@ -174,23 +171,13 @@ Build:
     }
    ```
 
-3. Build native dependencies:
-   ```shell
-   ./run init libs
-   ```
+3. Fill out `TELEGRAM_APP_ID` and `TELEGRAM_APP_HASH` in **local.properties** (from [Telegram Developer](https://my.telegram.org/auth))
 
-4. Build external libraries and native code: 
-   ```shell
-   ./run libs native
-   ```
+4. Replace **TMessagesProj/google-services.json** if you want FCM to work.
 
-5. Fill out `TELEGRAM_APP_ID` and `TELEGRAM_APP_HASH` in **local.properties** (from [Telegram Developer](https://my.telegram.org/auth))
+5. Replace **release.keystore** with yours and fill out `ALIAS_NAME`, `KEYSTORE_PASS` and `ALIAS_PASS` in **local.properties**.
 
-6. Replace **TMessagesProj/google-services.json** if you want FCM to work.
-
-7. Replace **release.keystore** with yours and fill out `ALIAS_NAME`, `KEYSTORE_PASS` and `ALIAS_PASS` in **local.properties**.
-
-8. Build with Gradle:
+6. Build with Gradle (the native code is compiled as part of the build):
 
    ```shell
    ./gradlew assemble<Release/Debug>
@@ -223,8 +210,12 @@ Then, use base64 to encode the above.
 3. Add Repo Action Secrets
 
 - LOCAL_PROPERTIES: from step 2
-- HELPER_BOT_TOKEN: from telegram [@Botfather](https://t.me/Botfather), such as `1111:abcd`
-- HELPER_BOT_TARGET: from telegram chat id, such as `777000`
+- HELPER_BOT_TOKEN: from telegram [@Botfather](https://t.me/Botfather), such as `1111:abcd`; the bot that keeps the in-app update metadata
+- NAGRAM_CHANNEL_BOT_TOKEN, NAGRAM_API_ID, NAGRAM_API_HASH: the bot that posts the builds to the channels, and the Telegram API credentials its Bot API server runs with
+
+   The channels are repository variables: NAGRAM_CHANNEL_ASSETS_CHAT_ID gets every build, NAGRAM_CHANNEL_CHAT_ID gets a copy of the releases. Nothing is posted while the token or the channels are not set. A release needs its notes in `docs/releases/<version code>.md`, with optional English notes in `<version code>.en.md`.
+
+   The GitLab pipeline posts to its own channel instead, with the HELPER_BOT_TARGET CI/CD variable holding the chat id, such as `-1001234567890`.
 
 4. Disable signature check by removing the following lines in **TMessagesProj/jni/jni.c**:
    ```c

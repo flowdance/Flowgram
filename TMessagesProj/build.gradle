@@ -1,23 +1,38 @@
 import io.sentry.android.gradle.extensions.InstrumentationFeature
 import io.sentry.android.gradle.instrumentation.logcat.LogcatLevel
 
+import java.nio.file.Paths
+
 apply plugin: "com.android.application"
 apply plugin: "kotlin-android"
 apply plugin: "org.jetbrains.kotlin.plugin.serialization"
 apply plugin: "io.sentry.android.gradle"
 apply plugin: "io.objectbox"
 
-apply plugin: 'org.telegram.lottie-meta'
+apply plugin: 'org.telegram.build-plugin'
+apply plugin: 'org.telegram.build-app-plugin'
+apply plugin: 'xyz.nagram.auto-patch-plugin'
 apply plugin: 'idea'
 
 idea {
     module {
         excludeDirs += [
-                file('jni/third_party'),
-                file('jni/ffmpeg'),
-                file('jni/tlottie'),
-                file('jni/boringssl'),
-                file('jni/sqlite')
+            file('jni/td'),
+            file('jni/third_party/absl'),
+            file('jni/third_party/boringssl'),
+            file('jni/third_party/dav1d'),
+            file('jni/third_party/ffmpeg'),
+            file('jni/third_party/libvpx'),
+            file('jni/third_party/libyuv'),
+            file('jni/third_party/openh264'),
+            file('jni/third_party/xiph'),
+            file('jni/third_party/wamr'),
+            file('jni/third_party/libprisma'),
+            file('jni/third_party/boost-regex'),
+            file('jni/tgcalls'),
+            file('jni/tlottie'),
+            file('jni/voip/webrtc'),
+            file('jni/sqlite')
         ]
     }
 }
@@ -74,7 +89,6 @@ def alias = null
 def pwd = null
 def sentry_token = System.getenv("SENTRY_AUTH_TOKEN")
 def nagram_build_args = System.getenv("NAGRAM_BUILD_ARGS")
-def disableCMakeRelWithDebInfo = System.getenv("COMPILE_NATIVE") == null
 
 Properties properties
 def base64 = System.getenv("LOCAL_PROPERTIES")
@@ -110,6 +124,8 @@ if (!gradle.startParameter.taskNames.isEmpty()) {
 def nativeTarget = System.getenv("NATIVE_TARGET")
 if (nativeTarget == null) nativeTarget = ""
 
+def isWindows = System.getProperties().getProperty("os.name").toUpperCase().indexOf("WINDOWS") != -1
+
 android {
     compileSdkVersion 36
     buildToolsVersion '36.0.0'
@@ -127,17 +143,11 @@ android {
             java {
                 srcDirs "src/main/java"
             }
-            jniLibs {
-                srcDir "src/main/libs"
-            }
         }
 
         release {
             java {
                 srcDirs "src/main/java"
-            }
-            jniLibs {
-                srcDir "src/main/libs"
             }
         }
     }
@@ -182,15 +192,15 @@ android {
     }
 
     defaultConfig {
-        minSdkVersion 21
+        minSdkVersion 23
         //noinspection ExpiredTargetSdkVersion,OldTargetApi
         targetSdkVersion 36
 
         versionName verName
         versionCode verCode
 
-        def appId = "11535358"
-        def appHash = "33d372962fadb01df47e6ceed4e33cd6"
+        def appId = "0"
+        def appHash = ""
 
         //obtain your own keys at https://core.telegram.org/api/obtaining_api_id
 
@@ -209,8 +219,18 @@ android {
         externalNativeBuild {
             cmake {
                 version '3.22.1'
-                arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-21' //, '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
-                targets 'tmessages.49'
+                arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-23' //, '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+                System.getenv('PATH').split(File.pathSeparator).any { path ->
+                    var file = Paths.get("${path}${File.separator}ccache${if (isWindows) ".exe" else ""}").toFile()
+                    if (file.exists()) {
+                        println("Using ccache ${file.getAbsolutePath()} isWindows ${isWindows}")
+                        arguments += "-DCMAKE_C_COMPILER_LAUNCHER=${file.getAbsolutePath()}"
+                        arguments += "-DCMAKE_CXX_COMPILER_LAUNCHER=${file.getAbsolutePath()}"
+                        arguments += "-DANDROID_CCACHE=${file.getAbsolutePath()}"
+                        return true
+                    }
+                }
+                targets 'tmessages.49', 'twidget'
             }
         }
     }
@@ -229,12 +249,20 @@ android {
         unitTests.includeAndroidResources = true
     }
 
+    androidResources {
+        noCompress += "pack"
+        localeFilters += ["zz"]
+    }
+
     signingConfigs {
         release {
             storeFile project.file("release.keystore")
             storePassword keystorePwd
             keyAlias alias
             keyPassword pwd
+            enableV1Signing true
+            enableV2Signing true
+            enableV3Signing true
         }
     }
 
@@ -244,7 +272,6 @@ android {
             debuggable true
             jniDebuggable true
             multiDexEnabled true
-            zipAlignEnabled true
             signingConfig signingConfigs.release
         }
 
@@ -254,7 +281,6 @@ android {
             minifyEnabled true
             shrinkResources true
             multiDexEnabled true
-            zipAlignEnabled true
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
             matchingFallbacks = ["release", "debug"]
             signingConfig signingConfigs.release
@@ -272,26 +298,11 @@ android {
             excludes += ['/fabric/**', '/META-INF/*.version', '/META-INF/*.kotlin_module', '/META-INF/native-image/**', '/builddef.lst', '/*.txt', '/DebugProbesKt.bin', '/okhttp3/internal/publicsuffix/NOTICE']
             excludes += ["META-INF/INDEX.LIST"]  // hutool
         }
-
-        def lib = "libtmessages.*.so"
-        pickFirst "lib/armeabi-v7a/$lib"
-        pickFirst "lib/arm64-v8a/$lib"
     }
 
     buildFeatures {
+        aidl true
         buildConfig true
-    }
-
-    tasks.configureEach { task ->
-        if (((task.name.endsWith("Ndk") || task.name.startsWith("generateJsonModel") || task.name.startsWith("externalNativeBuild"))) && !task.name.contains("Debug")) {
-            task.enabled = false
-        }
-        if (task.name.contains("uploadCrashlyticsMappingFile")) {
-            enabled = false
-        }
-        if (disableCMakeRelWithDebInfo && task.name.contains("CMakeRelWithDebInfo")) {
-            enabled = false
-        }
     }
 
     tasks.configureEach { task ->
@@ -319,11 +330,7 @@ android {
     namespace "org.telegram.messenger"
 }
 
-def fcmVersion = "23.4.1"
-def crashlyticsVersion = "18.6.2"
-
 dependencies {
-    implementation 'androidx.fragment:fragment:1.8.9'
     implementation "androidx.core:core-ktx:1.16.0"
     implementation "androidx.palette:palette-ktx:1.0.0"
     implementation "androidx.exifinterface:exifinterface:1.3.7"
@@ -331,6 +338,7 @@ dependencies {
     implementation "androidx.sharetarget:sharetarget:1.2.0"
     implementation "androidx.interpolator:interpolator:1.0.0"
     implementation 'androidx.biometric:biometric:1.1.0'
+    implementation 'androidx.webkit:webkit:1.14.0'
 
     implementation ('com.google.android.gms:play-services-cast-framework:21.4.0') {
         exclude group: 'androidx.recyclerview', module: "recyclerview"
@@ -339,6 +347,7 @@ dependencies {
         exclude group: 'androidx.recyclerview', module: "recyclerview"
     }
     implementation 'com.google.zxing:core:3.5.4'
+    implementation 'com.neovisionaries:nv-websocket-client:2.14'
 
     implementation 'androidx.car.app:app:1.7.0'
     implementation 'androidx.car.app:app-projected:1.7.0'
@@ -346,8 +355,7 @@ dependencies {
 
     compileOnly 'org.checkerframework:checker-qual:2.5.2'
     compileOnly 'org.checkerframework:checker-compat-qual:2.5.0'
-    implementation "com.google.firebase:firebase-messaging:$fcmVersion"
-    implementation "com.google.firebase:firebase-crashlytics:$crashlyticsVersion"
+
     implementation 'com.google.android.gms:play-services-maps:18.1.0'
     implementation 'com.google.android.gms:play-services-auth:20.4.0'
     implementation 'com.google.android.gms:play-services-vision:20.1.3'
@@ -367,8 +375,15 @@ dependencies {
     implementation 'com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1'
     implementation 'com.google.android.gms:play-services-mlkit-image-labeling:16.0.8'
 
+    // Pinned: firebase-pnv alone would pull credentials 1.5.0 (passkeys were built on 1.6.0-alpha04).
     implementation "androidx.credentials:credentials:1.6.0-alpha04"
     implementation "androidx.credentials:credentials-play-services-auth:1.6.0-alpha04"
+
+    // 34.19.0 is the last BoM for minSdk 23: BoM 35.x requires minSdk 24 (33.16.0 was the last for Android 5).
+    api platform('com.google.firebase:firebase-bom:34.19.0')
+    implementation 'com.google.firebase:firebase-messaging'
+    implementation "com.google.firebase:firebase-pnv"
+    implementation 'com.google.firebase:firebase-appindexing:20.0.0'
 
     implementation "io.noties.markwon:core:4.6.2"
     implementation "io.noties.markwon:ext-strikethrough:4.6.2"
@@ -378,29 +393,25 @@ dependencies {
     implementation("io.noties.markwon:ext-latex:4.6.2") {
         exclude group: 'ru.noties', module: 'jlatexmath-android'
     }
+
+    api project(":TMessagesProj_Modules:media3:media-lib-exoplayer")
+    api project(":TMessagesProj_Modules:media3:media-lib-exoplayer-dash")
+    api project(":TMessagesProj_Modules:media3:media-lib-exoplayer-hls")
+    api project(":TMessagesProj_Modules:media3:media-lib-decoder-ffmpeg")
+    api project(":TMessagesProj_Modules:media3:media-lib-session")
     api project(':jlatexmath')
 
 //    implementation 'com.google.mlkit:translate:17.0.3'
 
-//    constraints {
-//        implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.0") {
-//            because("kotlin-stdlib-jdk7 is now a part of kotlin-stdlib")
-//        }
-        implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.0") {
-            because("kotlin-stdlib-jdk8 is now a part of kotlin-stdlib")
-        }
-//    }
     implementation ('com.google.android.recaptcha:recaptcha:18.7.1') {
         exclude group: "com.google.crypto.tink", module: "tink-android"
     }
 
-    testImplementation "junit:junit:4.13.2"
-    testImplementation "androidx.test:core:1.5.0"
-    testImplementation "org.robolectric:robolectric:4.16.1"
-
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 }
 dependencies {
+    implementation "com.google.firebase:firebase-crashlytics"
+    implementation 'androidx.fragment:fragment:1.8.9'
     implementation "androidx.browser:browser:1.8.0"
     implementation "androidx.viewpager:viewpager:1.0.0"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0"
@@ -432,6 +443,12 @@ dependencies {
     implementation 'org.unifiedpush.android:connector:3.1.2'
     // add for copy webm and tgs to gif
     implementation "com.airbnb.android:lottie:6.4.1"
+    // add for passkeys
+    implementation "co.nstant.in:cbor:0.9"
+
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "androidx.test:core:1.5.0"
+    testImplementation "org.robolectric:robolectric:4.16.1"
 }
 
 apply plugin: "com.google.gms.google-services"
@@ -555,7 +572,7 @@ sentry {
         // as Gradle will resolve it to the latest version.
         //
         // Defaults to the latest published Sentry version.
-        sentryVersion = '8.53.0'
+        sentryVersion = '8.61.0'
     }
 
     // Disables or enables dependencies metadata reporting for Sentry.

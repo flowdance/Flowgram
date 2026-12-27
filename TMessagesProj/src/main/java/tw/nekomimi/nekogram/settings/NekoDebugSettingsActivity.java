@@ -57,6 +57,15 @@ public class NekoDebugSettingsActivity extends BaseNekoXSettingsActivity {
             },
             AndroidUtilities.getBuildVersionInfo()));
 
+    // 语言
+    private final AbstractConfigCell languageInfoRow = cellGroup.appendCell(new ConfigCellTextDetail(
+            new LanguageInfoConfigItem(),
+            (view, position) -> {
+                AndroidUtilities.addToClipboard(LanguageInfoConfigItem.getLanguageInfo());
+                AlertUtil.showToast(LocaleController.getString(R.string.TextCopied));
+            },
+            LanguageInfoConfigItem.getLanguageInfo()));
+
     // 启用/关闭日志
     private final AbstractConfigCell logsEnabledRow = cellGroup.appendCell(new ConfigCellTextCheck(
             new LogsEnabledConfigItem(),
@@ -157,14 +166,6 @@ public class NekoDebugSettingsActivity extends BaseNekoXSettingsActivity {
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{EmptyCell.class, TextSettingsCell.class, TextCheckCell.class, HeaderCell.class, TextDetailSettingsCell.class, NotificationsCheckCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
         themeDescriptions.add(new ThemeDescription(fragmentView, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_windowBackgroundGray));
 
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_avatar_backgroundActionBarBlue));
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_avatar_backgroundActionBarBlue));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_ITEMSCOLOR, null, null, null, null, Theme.key_avatar_actionBarIconBlue));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_TITLECOLOR, null, null, null, null, Theme.key_actionBarDefaultTitle));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_SELECTORCOLOR, null, null, null, null, Theme.key_avatar_actionBarSelectorBlue));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_SUBMENUBACKGROUND, null, null, null, null, Theme.key_actionBarDefaultSubmenuBackground));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_SUBMENUITEM, null, null, null, null, Theme.key_actionBarDefaultSubmenuItem));
-
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_SELECTOR, null, null, null, null, Theme.key_listSelector));
 
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{View.class}, Theme.dividerPaint, null, null, Theme.key_divider));
@@ -217,12 +218,26 @@ public class NekoDebugSettingsActivity extends BaseNekoXSettingsActivity {
 
     private static class VersionInfoConfigItem extends ConfigItem {
         VersionInfoConfigItem() {
-            super("VersionInfo", configTypeString, "");
+            super("Info", configTypeString, "");
             value = AndroidUtilities.getBuildVersionInfo();
         }
 
         @Override
         public void saveConfig() {}
+    }
+
+    private static class LanguageInfoConfigItem extends ConfigItem {
+        LanguageInfoConfigItem() {
+            super("Language", configTypeString, "");
+            value = getLanguageInfo();
+        }
+
+        @Override
+        public void saveConfig() {}
+
+        public static String getLanguageInfo() {
+            return LocaleController.getLocaleStringIso639();
+        }
     }
 
     private static class LogsEnabledConfigItem extends ConfigItem {

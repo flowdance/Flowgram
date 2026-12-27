@@ -9,8 +9,14 @@ import org.telegram.tgnet.tl.TL_iv;
 
 public class MessageCustomParamsHelper {
 
+    private static boolean isCommentEncryptionPreparing(TLRPC.Message message) {
+        return message.action instanceof TLRPC.TL_messageActionGramTransfer
+                && ((TLRPC.TL_messageActionGramTransfer) message.action).comment_encrypted_preparing;
+    }
+
     public static boolean isEmpty(TLRPC.Message message) {
         return (
+            !isCommentEncryptionPreparing(message) &&
             message.voiceTranscription == null &&
             message.translatedVoiceTranscription == null &&
             !message.voiceTranscriptionOpen &&
@@ -119,8 +125,10 @@ public class MessageCustomParamsHelper {
             flags = setFlag(flags, FLAG_12, message.translatedSummaryLanguage != null);
 
             flags = setFlag(flags, FLAG_13, message.translatedRichMessage != null);
-
-            flags = setFlag(flags, FLAG_14, message.flowgramViewedReceiptState != 0);
+            flags = setFlag(flags, FLAG_14, isCommentEncryptionPreparing(message));
+            // Flowgram fork: use a high flag bit (FLAG_30) so upstream sequential
+            // flag additions (FLAG_14, FLAG_15, ...) cannot collide with it.
+            flags = setFlag(flags, FLAG_30, message.flowgramViewedReceiptState != 0);
         }
 
         @Override
@@ -176,7 +184,7 @@ public class MessageCustomParamsHelper {
             // Flowgram fork: appended LAST so that older readers (which stop
             // at their own flags) and older blobs (which lack this field)
             // both stay readable.
-            if (hasFlag(flags, FLAG_14)) {
+            if (hasFlag(flags, FLAG_30)) {
                 stream.writeInt32(message.flowgramViewedReceiptState);
             }
         }
@@ -184,6 +192,11 @@ public class MessageCustomParamsHelper {
         @Override
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(true);
+            if (message.action instanceof TLRPC.TL_messageActionGramTransfer) {
+                final TLRPC.TL_messageActionGramTransfer action = (TLRPC.TL_messageActionGramTransfer) message.action;
+                // An update may carry ciphertext while storage still has the old local params.
+                action.comment_encrypted_preparing = !action.comment_encrypted && hasFlag(flags, FLAG_14);
+            }
             if ((flags & 1) != 0) {
                 message.voiceTranscription = stream.readString(exception);
             }
@@ -229,7 +242,11 @@ public class MessageCustomParamsHelper {
             if (hasFlag(flags, FLAG_13)) {
                 message.translatedRichMessage = TL_iv.RichMessage.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
-            if (hasFlag(flags, FLAG_14)) {
+            if (hasFlag(flags, FLAG_30)) {
+                message.flowgramViewedReceiptState = stream.readInt32(exception);
+            } else if (hasFlag(flags, FLAG_14) && !(message.action instanceof TLRPC.TL_messageActionGramTransfer) && stream.remaining() >= 4) {
+                // Flowgram fork: legacy compatibility for v24-v29 local blobs
+                // written before upstream claimed FLAG_14.
                 message.flowgramViewedReceiptState = stream.readInt32(exception);
             }
         }

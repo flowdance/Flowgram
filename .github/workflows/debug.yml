@@ -10,174 +10,19 @@ on:
       - '!.github/workflows/debug.yml'
 
 jobs:
-  ffmpeg:
-    name: Native Build (FFmpeg)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Fetch Status
-        run: |
-          sed -i 's/\/\///g' settings.gradle
-          git submodule status TMessagesProj/jni/third_party/ffmpeg > ffmpeg_status
-          git submodule status TMessagesProj/jni/third_party/dav1d > dav1d_status
-          git submodule status TMessagesProj/jni/third_party/libvpx > libvpx_status
-      - name: FFmpeg Cache
-        id: cache
-        uses: actions/cache@v6
-        with:
-          path: |
-            TMessagesProj/jni/ffmpeg/build
-          key: ${{ hashFiles('ffmpeg_status', 'dav1d_status', 'libvpx_status', 'TMessagesProj/jni/third_party/build_*.sh') }}
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v7
-        if: steps.cache.outputs.cache-hit != 'true'
-        with:
-          python-version: '3.12'
-      - name: Set up JDK 17
-        uses: actions/setup-java@v6
-        if: steps.cache.outputs.cache-hit != 'true'
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-      - name: Setup Android SDK Tools
-        uses: android-actions/setup-android@v4
-        if: steps.cache.outputs.cache-hit != 'true'
-        with:
-          packages: 'platform-tools'
-      - name: Install NDK
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          echo "y" | sdkmanager --install "ndk;27.2.12479018" --sdk_root=${ANDROID_SDK_ROOT} &> /dev/null
-          echo "sdk.dir=${ANDROID_HOME}" > local.properties
-          echo "ndk.dir=${ANDROID_HOME}/ndk/27.2.12479018" >> local.properties
-      - name: Native Build
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          ./run init action ffmpeg
-          ./run init libs libvpx
-          ./run init libs dav1d
-          ./run init libs ffmpeg
-  boringssl:
-    name: Native Build (BoringSSL)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Fetch Status
-        run: |
-          sed -i 's/\/\///g' settings.gradle
-          git submodule status TMessagesProj/jni/boringssl > boringssl_status
-      - name: BoringSSL Cache
-        id: cache
-        uses: actions/cache@v6
-        with:
-          path: |
-            TMessagesProj/jni/boringssl/build
-          key: ${{ hashFiles('boringssl_status') }}
-      - name: Set up JDK 17
-        uses: actions/setup-java@v6
-        if: steps.cache.outputs.cache-hit != 'true'
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-      - name: Setup Android SDK Tools
-        uses: android-actions/setup-android@v4
-        if: steps.cache.outputs.cache-hit != 'true'
-        with:
-          packages: 'platform-tools'
-      - name: Install NDK
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          echo "y" | sdkmanager --install "ndk;27.2.12479018" --sdk_root=${ANDROID_SDK_ROOT} &> /dev/null
-          echo "sdk.dir=${ANDROID_HOME}" > local.properties
-          echo "ndk.dir=${ANDROID_HOME}/ndk/27.2.12479018" >> local.properties
-      - name: Native Build
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          ./run init action boringssl
-          ./run init libs boringssl
-  native:
-    name: Native Build (Telegram)
-    runs-on: ubuntu-latest
-    needs:
-      - ffmpeg
-      - boringssl
-    strategy:
-      matrix:
-        flavor:
-          - armeabi-v7a
-          - arm64-v8a
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Fetch Status
-        run: |
-          sed -i 's/\/\///g' settings.gradle
-          git submodule status TMessagesProj/jni/third_party/ffmpeg > ffmpeg_status
-          git submodule status TMessagesProj/jni/third_party/dav1d > dav1d_status
-          git submodule status TMessagesProj/jni/third_party/libvpx > libvpx_status
-          git submodule status TMessagesProj/jni/boringssl > boringssl_status
-      - name: Native Cache
-        id: cache
-        uses: actions/cache@v6
-        with:
-          path: |
-            TMessagesProj/src/main/libs
-          key: ${{ hashFiles('TMessagesProj/jni/**', 'ffmpeg_status', 'boringssl_status') }}-${{ matrix.flavor }}
-      - name: Checkout Library
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          git submodule update --init
-      - name: FFmpeg Cache
-        uses: actions/cache@v6
-        if: steps.cache.outputs.cache-hit != 'true'
-        with:
-          path: |
-            TMessagesProj/jni/ffmpeg/build
-          key: ${{ hashFiles('ffmpeg_status', 'dav1d_status', 'libvpx_status', 'TMessagesProj/jni/third_party/build_*.sh') }}
-      - name: BoringSSL Cache
-        uses: actions/cache@v6
-        if: steps.cache.outputs.cache-hit != 'true'
-        with:
-          path: |
-            TMessagesProj/jni/boringssl/build
-          key: ${{ hashFiles('boringssl_status') }}
-      - name: Set up JDK 17
-        uses: actions/setup-java@v6
-        if: steps.cache.outputs.cache-hit != 'true'
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-      - name: Setup Android SDK Tools
-        uses: android-actions/setup-android@v4
-        if: steps.cache.outputs.cache-hit != 'true'
-        with:
-          packages: 'platform-tools'
-      - name: Install NDK
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          echo "y" | sdkmanager --install "ndk;27.2.12479018" --sdk_root=${ANDROID_SDK_ROOT} &> /dev/null
-          echo "sdk.dir=${ANDROID_HOME}" > local.properties
-          echo "ndk.dir=${ANDROID_HOME}/ndk/27.2.12479018" >> local.properties
-      - name: Fix BoringSSL
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          cd TMessagesProj/jni
-          ./patch_boringssl.sh
-      - name: Native Build
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          export NATIVE_TARGET="${{ matrix.flavor }}"
-          ./run libs native
   build:
     name: Gradle Build
     runs-on: ubuntu-latest
-    needs:
-      - native
+    env:
+      CCACHE_COMPILERCHECK: "%compiler% -dumpmachine; %compiler% -dumpversion"
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_MAXSIZE: "5G"
+      CCACHE_HARDLINK: "true"
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          submodules: 'recursive'
       - name: Set up JDK 17
         uses: actions/setup-java@v6
         with:
@@ -187,31 +32,17 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1
+        with:
+          append-timestamp: false
+          key: native-${{ github.job }}
+          max-size: 5G
       - name: Install NDK
         run: |
           echo "y" | sdkmanager --install "ndk;27.2.12479018" --sdk_root=${ANDROID_SDK_ROOT} &> /dev/null
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
           echo "ndk.dir=${ANDROID_HOME}/ndk/27.2.12479018" >> local.properties
-      - name: Checkout Library
-        run: |
-          git submodule update --init 'TMessagesProj/lib/*'
-      - name: Fetch Status
-        run: |
-          sed -i 's/\/\///g' settings.gradle
-          git submodule status TMessagesProj/jni/third_party/ffmpeg > ffmpeg_status
-          git submodule status TMessagesProj/jni/boringssl > boringssl_status
-      - name: Native Cache (armeabi-v7a)
-        uses: actions/cache@v6
-        with:
-          path: |
-            TMessagesProj/src/main/libs
-          key: ${{ hashFiles('TMessagesProj/jni/**', 'ffmpeg_status', 'boringssl_status') }}-armeabi-v7a
-      - name: Native Cache (arm64-v8a)
-        uses: actions/cache@v6
-        with:
-          path: |
-            TMessagesProj/src/main/libs
-          key: ${{ hashFiles('TMessagesProj/jni/**', 'ffmpeg_status', 'boringssl_status') }}-arm64-v8a
       - name: Configure Gradle
         run: |
           sed -i "s/2000000000000/$(date +%s%N | cut -c1-13)/g" gradle.properties
@@ -256,7 +87,8 @@ jobs:
   upload:
     name: Upload debug
     if: github.event.inputs.upload != 'y'
-    runs-on: ubuntu-latest
+    # The channel-publish action runs a Bot API server built on this system.
+    runs-on: ubuntu-24.04
     needs:
       - build
     steps:
@@ -278,15 +110,50 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: 3.12
-      - name: Send to Telegram
+      - name: Prepare channel post
+        id: post
+        env:
+          BOT_TOKEN: ${{ secrets.NAGRAM_CHANNEL_BOT_TOKEN }}
+          CHAT_ID: ${{ vars.NAGRAM_CHANNEL_ASSETS_CHAT_ID }}
+          COMMITS: ${{ toJSON(github.event.commits) }}
         run: |
-          # send release via telegram bot api
-          export mini64=$(find artifacts -name "*arm64-v8a.apk")
-          export mini32=$(find artifacts -name "*armeabi-v7a.apk")
-
-          echo $mini64
-          echo $mini32
-
+          if [ -z "$BOT_TOKEN" ] || [ -z "$CHAT_ID" ]; then
+            echo "::notice::NAGRAM_CHANNEL_BOT_TOKEN or NAGRAM_CHANNEL_ASSETS_CHAT_ID is not set, nothing is posted to the channel."
+            exit 0
+          fi
+          mkdir "$RUNNER_TEMP/channel"
+          find artifacts \( -name '*arm64-v8a.apk' -o -name '*armeabi-v7a.apk' \) \
+            -exec cp {} "$RUNNER_TEMP/channel/" \;
+          ls -l "$RUNNER_TEMP/channel"
+          python bin/scripts/apk_version.py "$RUNNER_TEMP"/channel/*arm64-v8a.apk > "$RUNNER_TEMP/apk-version"
+          cat "$RUNNER_TEMP/apk-version" >> "$GITHUB_OUTPUT"
+          # The commits of the push, shown grouped by their kind.
+          printf '%s\n' "$COMMITS" > "$RUNNER_TEMP/channel-commits.json"
+          echo "chat=$CHAT_ID" >> "$GITHUB_OUTPUT"
+      # The in-app updater reads the APKs and their JSON from the metadata
+      # channel, whatever is posted to the channels below.
+      - name: Update metadata
+        env:
+          HELPER_BOT_TOKEN: ${{ secrets.HELPER_BOT_TOKEN }}
+        run: |
           python -m pip install -r bin/scripts/requirements.txt
-          git log -1 --pretty=format:"%s%n%n%b" > artifacts/caption.txt
-          python bin/scripts/upload.py ${{ secrets.HELPER_BOT_TOKEN }} ${{ secrets.HELPER_BOT_TARGET }} test
+          python bin/scripts/upload.py "$HELPER_BOT_TOKEN"
+      - name: Post to channel
+        if: steps.post.outputs.chat != ''
+        uses: NextAlone/NagramActionRelated/channel-publish@f6be16850f0f7eddbc0fa3db6561bd3abde0a8ea
+        with:
+          bot-token: ${{ secrets.NAGRAM_CHANNEL_BOT_TOKEN }}
+          api-id: ${{ secrets.NAGRAM_API_ID }}
+          api-hash: ${{ secrets.NAGRAM_API_HASH }}
+          chat-id: ${{ steps.post.outputs.chat }}
+          directory: ${{ runner.temp }}/channel
+          kind: test
+          title: Nagram
+          version: ${{ steps.post.outputs.version }}
+          build: ${{ steps.post.outputs.build }}
+          hashtags: android test
+          commits-file: ${{ runner.temp }}/channel-commits.json
+          files: |
+            *arm64-v8a.apk | arm64-v8a · 大多数设备
+            *armeabi-v7a.apk | armeabi-v7a · 旧设备
+          buttons: success:Commit=${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }} | danger:问题反馈=https://t.me/OrIssuesBot

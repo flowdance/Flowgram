@@ -23,16 +23,17 @@ the Nagram project.
 
 ## Rules for modified and third-party distributions
 
-Unless prior written permission has been obtained from the applicable rights
-holder, a modified, forked, or third-party distribution must:
+A modified, forked, or third-party distribution must:
 
 1. remove or replace the Nagram name, logos, and application icons used as
    product branding;
 2. use a clearly distinct application name and icon;
 3. remove Nagram brand assets from launcher icon selectors, manifests, release
    packages, app-store listings, screenshots, repository avatars, and other
-   promotional material; and
-4. not imply affiliation with, endorsement by, or official status from the
+   promotional material;
+4. not use Nagram's Telegram API credentials (APP ID and APP hash) and instead
+   obtain and use its own API keys, and
+5. not imply affiliation with, endorsement by, or official status from the
    Nagram project.
 
 Accurate and non-confusing textual statements such as "based on Nagram" are
@@ -70,10 +71,3 @@ materials remain subject to their respective rights and licenses.
 Verbatim redistribution of an official, unmodified Nagram release must not be
 presented as the distributor's own product and remains subject to all
 applicable licenses and laws.
-
-## Permission and questions
-
-Requests for written brand permission or questions about a specific asset may
-be submitted through the official Nagram issue tracker:
-
-<https://github.com/NextAlone/Nagram/issues>
